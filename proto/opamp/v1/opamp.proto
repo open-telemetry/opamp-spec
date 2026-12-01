@@ -895,7 +895,7 @@ message CommandStatus {
 
     CommandStatuses status = 3;
 
-    // Optional error message if status==FAILED.
+    // Optional error message if status is FAILED or UNSUPPORTED.
     string error_message = 4;
 }
 
