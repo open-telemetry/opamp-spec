@@ -104,8 +104,7 @@ message AgentToServer {
     ConnectionSettingsStatus connection_settings_status = 15;
 
     // The status of a command that was previously received from the Server in
-    // ServerToAgent.command. This field SHOULD be unset if the command status
-    // is unchanged since the last AgentToServer message.
+    // ServerToAgent.command.
     // Status: [Development]
     CommandStatus command_status = 16;
 }
