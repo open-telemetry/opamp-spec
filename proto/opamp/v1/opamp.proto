@@ -692,7 +692,7 @@ message ServerToAgentCommand {
 // Status: [Beta]
 enum CommandType {
     // The Agent should restart. This request will be ignored if the Agent does not
-    // support restart.
+// The Agent should restart.
     CommandType_Restart = 0;
 }
 
