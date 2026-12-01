@@ -1114,8 +1114,7 @@ The message has the following structure:
 // perform a command.
 message ServerToAgentCommand {
     enum CommandType {
-        // The Agent should restart. This request will be ignored if the Agent does not
-        // support restart.
+        // The Agent should restart.
         Restart = 0;
     }
     CommandType type = 1;
@@ -1136,6 +1135,21 @@ use a value that is unique per Agent, for example a UUID. If the Agent has the
 ReportsCommandStatus capability it MUST copy this value to
 [CommandStatus.command_id](#commandstatuscommand_id) when reporting the status
 of the command.
+
+The Server MUST NOT reuse a command_id for a different command. A command with
+the same command_id as a previously received command is therefore a
+retransmission of that command, for example after the Server did not receive
+its status due to a transmission failure.
+
+An Agent MAY treat a command whose command_id is equal to the command_id of the
+most recently received command as a retransmission. In that case the Agent
+SHOULD NOT execute the command again and SHOULD report the current status of
+the original command. Agents are not required to remember command_id values,
+in particular across process restarts, so a Server that retransmits a command
+cannot rely on it not being executed again.
+
+If command_id is empty, the Agent MUST NOT treat the command as a
+retransmission.
 
 #### Command Status Reporting
 
