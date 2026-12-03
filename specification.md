@@ -4430,15 +4430,27 @@ the currently pinned chain and re-validating only on a change.
 
 The signing algorithm is determined by the leaf certificate's public key (subjectPublicKeyInfo), paired with the hash function specified for that key type in the list below. The OpAMP protocol does not negotiate algorithms.
 
-Implementations SHOULD support, at minimum, the following algorithms:
+Implementations SHOULD support the following algorithms:
+
+* ECDSA P-384 with SHA-384
+* ML-DSA-87
+
+Implementations MAY support the following algorithms, for compatibility
+with existing deployments:
 
 * ECDSA P-256 with SHA-256
-* ECDSA P-384 with SHA-384
 * RSA-2048 or larger with PKCS#1 v1.5 and SHA-256
 * Ed25519
 
-These algorithms are covered by the default X.509 stacks of Go
+ECDSA P-384 with SHA-384 and ML-DSA-87 are the signature algorithms approved
+by the NSA Commercial National Security Algorithm Suite (CNSA 1.0 and
+CNSA 2.0 respectively); ML-DSA-87 is post-quantum. The other algorithms are
+not CNSA-approved.
+
+The classical algorithms are covered by the default X.509 stacks of Go
 (`crypto/x509`), Java (`java.security`), and Python (`cryptography`).
+Support for ML-DSA is more recent (for example, Go's `crypto/x509` supports
+ML-DSA from Go 1.27).
 
 Because the protocol does not negotiate algorithms, the signature
 encoding for each key type is fixed by this specification so that any
@@ -4455,10 +4467,14 @@ two conforming implementations interoperate:
   mandated.
 * **Ed25519** signatures follow RFC 8032 (PureEdDSA); the encoding is
   fixed by that specification and no variation applies.
-
-Future algorithm additions require no change to the OpAMP protocol; new
-algorithms are signalled by the certificate and supported by stacks as
-they evolve.
+* **ML-DSA-87** signatures MUST be produced with pure ML-DSA as defined in
+  [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) (`ML-DSA.Sign`)
+  over the `payload` bytes, using the context string
+  `opamp-message-attestation-v1` (the ASCII bytes of that string, without
+  a terminator). The pre-hash variant (HashML-DSA) MUST NOT be used. The
+  leaf certificate's public key is identified by `id-ml-dsa-87`
+  (OID `2.16.840.1.101.3.4.3.19`). Other ML-DSA parameter sets are not
+  defined by this specification.
 
 ### Certificate Requirements
 
@@ -4566,8 +4582,11 @@ specification.
   [Algorithm](#algorithm), and is not negotiated in-protocol. The
   certificate's `signatureAlgorithm` field describes only the issuer's
   signature over the certificate and does **not** determine the payload
-  signing algorithm. Future algorithm support is added by certificate
-  issuers and X.509 stacks, not by changes to OpAMP.
+  signing algorithm. Support for new algorithms in the certificate chain
+  itself (the signatures on certificates, and the keys of the payload
+  trust anchor and intermediate certificates) is added by certificate
+  issuers and X.509 stacks, not by changes to OpAMP; the payload signature
+  made with the signing leaf's key is specified in [Algorithm](#algorithm).
 * **General per-message-type opt-out (signing allowlist).** Mechanisms by
   which an Agent might accept arbitrary `ServerToAgent` message types
   unsigned — for example, to allow a third-party fleet manager to push
