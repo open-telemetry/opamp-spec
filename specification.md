@@ -1162,8 +1162,7 @@ of each command it receives via the AgentToServer.command_status field:
    EXECUTING status.
 2. When the command finishes the Agent MUST report either COMPLETED or FAILED.
    For the Restart command COMPLETED means that the Agent is running again
-   after the restart. If the Agent cannot verify this, it MUST NOT report
-   COMPLETED.
+   after the restart.
 
 If the Agent receives a command whose type it does not support, or for which
 the corresponding capability is not enabled (for example a Restart command
