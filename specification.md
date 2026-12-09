@@ -45,6 +45,7 @@ Status: [Beta]
       - [AgentToServer.custom_message](#agenttoservercustom_message)
       - [AgentToServer.available_components](#agenttoserveravailable_components)
       - [AgentToServer.connection_settings_status](#agenttoserverconnection_settings_status)
+      - [AgentToServer.command_status](#agenttoservercommand_status)
     + [ServerToAgent Message](#servertoagent-message)
       - [ServerToAgent.instance_uid](#servertoagentinstance_uid)
       - [ServerToAgent.error_response](#servertoagenterror_response)
@@ -851,6 +852,17 @@ Server. See [ConnectionSettingsStatus](#connectionsettingsstatus-message)
 message for details. This field SHOULD be unset if this information is unchanged
 since the last AgentToServer message. This field is a part of the
 [Connection Settings Management](#connection-settings-management) workflow.
+
+##### AgentToServer.command_status
+
+Status: [Development]
+
+The status of a command that was previously received from the Server in
+[ServerToAgent.command](#servertoagentcommand). This field SHOULD be set only if
+the ReportsCommandStatus capability is set. See
+[CommandStatus](#commandstatus-message) message for details and
+[Command Status Reporting](#command-status-reporting) for when the Agent reports
+each status.
 
 #### ServerToAgent Message
 
