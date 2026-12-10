@@ -102,6 +102,11 @@ message AgentToServer {
     // settings status is unchanged since the last AgentToServer message.
     // Status: [Development]
     ConnectionSettingsStatus connection_settings_status = 15;
+
+    // The status of a command that was previously received from the Server in
+    // ServerToAgent.command.
+    // Status: [Development]
+    CommandStatus command_status = 16;
 }
 
 enum AgentToServerFlags {
@@ -763,12 +768,20 @@ message RetryInfo {
 // Status: [Beta]
 message ServerToAgentCommand {
     CommandType type = 1;
+
+    // An optional identifier of this command, assigned by the Server. If set, the
+    // Agent that has the ReportsCommandStatus capability MUST copy it to
+    // CommandStatus.command_id when reporting the status of this command.
+    // The Server SHOULD use a value that is unique per Agent, for example a UUID,
+    // and MUST NOT reuse a command_id for a different command. See the
+    // specification for how the Agent MAY handle a repeated command_id.
+    // Status: [Development]
+    bytes command_id = 2;
 }
 
 // Status: [Beta]
 enum CommandType {
-    // The Agent should restart. This request will be ignored if the Agent does not
-    // support restart.
+    // The Agent should restart.
     CommandType_Restart = 0;
 }
 
@@ -870,12 +883,16 @@ enum AgentCapabilities {
     // The agent will report ConnectionSettingsOffers status via AgentToServer.connection_settings_status field.
     // Status: [Development]
     AgentCapabilities_ReportsConnectionSettingsStatus = 0x00008000;
+    // The agent will report the status of commands received in ServerToAgent.command
+    // via AgentToServer.command_status field.
+    // Status: [Development]
+    AgentCapabilities_ReportsCommandStatus            = 0x00010000;
     // The Agent requires the payload trust verification handshake on connection
     // and signature verification on every subsequent ServerToAgent message.
     // If the Server does not offer this capability, the Agent MUST terminate
     // the connection. See the Message Attestation section of the specification.
     // Status: [Development]
-    AgentCapabilities_RequiresPayloadTrustVerification = 0x00010000;
+    AgentCapabilities_RequiresPayloadTrustVerification = 0x00020000;
     // The Agent supports Trust On First Use (TOFU) enrollment for the payload
     // trust anchor. When set alongside
     // AgentCapabilities_RequiresPayloadTrustVerification it signals that the
@@ -884,7 +901,7 @@ enum AgentCapabilities {
     // bootstrap and persist it. MUST NOT be set if the Agent already has a
     // persisted or operator-configured trust anchor.
     // Status: [Development]
-    AgentCapabilities_AcceptsPayloadTrustAnchorTOFU = 0x00020000;
+    AgentCapabilities_AcceptsPayloadTrustAnchorTOFU = 0x00040000;
     // Add new capabilities here, continuing with the least significant unused bit.
 }
 
@@ -969,6 +986,44 @@ enum ConnectionSettingsStatuses {
     // Agent tried to apply the ConnectionSettings it received earlier, but failed.
     // See error_message for more details.
     ConnectionSettingsStatuses_FAILED = 3;
+}
+
+// Status: [Development]
+message CommandStatus {
+    // The command_id of the ServerToAgentCommand this status refers to. Empty if
+    // the Server did not set ServerToAgentCommand.command_id.
+    bytes command_id = 1;
+
+    // The type of the command this status refers to.
+    CommandType type = 2;
+
+    CommandStatuses status = 3;
+
+    // Optional error message if status is FAILED or UNSUPPORTED.
+    string error_message = 4;
+}
+
+// Status: [Development]
+enum CommandStatuses {
+    // The value of status field is not set.
+    CommandStatuses_UNSET = 0;
+
+    // The Agent finished executing the command successfully. For the Restart
+    // command this means the Agent is running again after the restart.
+    CommandStatuses_COMPLETED = 1;
+
+    // The Agent is currently executing the command.
+    CommandStatuses_EXECUTING = 2;
+
+    // The Agent tried to execute the command but failed.
+    // See error_message for more details.
+    CommandStatuses_FAILED = 3;
+
+    // The Agent does not support this command type, or support for it is not
+    // enabled (for example the Agent does not have the AcceptsRestartCommand
+    // capability). The Agent did not try to execute the command.
+    // error_message MAY contain more details.
+    CommandStatuses_UNSUPPORTED = 4;
 }
 
 enum RemoteConfigStatuses {
@@ -1104,6 +1159,22 @@ enum PackageStatusEnum {
     // Agent is installing. The error_message field MUST NOT be set.
     // Status: [Development]
     PackageStatusEnum_Downloading = 4;
+
+    // Agent is currently uninstalling the package.
+    // The agent_has_version and agent_has_hash fields MUST retain their values
+    // from before the Agent began uninstalling the package.
+    // The server_offered_version, server_offered_hash, and error_message fields
+    // MUST NOT be set.
+    // Status: [Development]
+    PackageStatusEnum_Uninstalling = 5;
+
+    // Agent tried to uninstall the package but uninstallation failed.
+    // The agent_has_version and agent_has_hash fields MUST retain their values
+    // from before the failed uninstall attempt. The server_offered_version and
+    // server_offered_hash fields MUST NOT be set. The error_message may contain
+    // more details about the failure.
+    // Status: [Development]
+    PackageStatusEnum_UninstallFailed = 6;
 }
 
 // Properties related to identification of the Agent, which can be overridden

@@ -21,6 +21,7 @@ Status: [Beta]
 
 - [Introduction](#introduction)
 - [Communication Model](#communication-model)
+  * [Message Sequences](#message-sequences)
   * [WebSocket Transport](#websocket-transport)
     + [WebSocket Message Format](#websocket-message-format)
     + [WebSocket Message Size Limits](#websocket-message-size-limits)
@@ -44,6 +45,7 @@ Status: [Beta]
       - [AgentToServer.custom_message](#agenttoservercustom_message)
       - [AgentToServer.available_components](#agenttoserveravailable_components)
       - [AgentToServer.connection_settings_status](#agenttoserverconnection_settings_status)
+      - [AgentToServer.command_status](#agenttoservercommand_status)
     + [ServerToAgent Message](#servertoagent-message)
       - [ServerToAgent.instance_uid](#servertoagentinstance_uid)
       - [ServerToAgent.error_response](#servertoagenterror_response)
@@ -61,6 +63,13 @@ Status: [Beta]
       - [ServerErrorResponse.error_message](#servererrorresponseerror_message)
       - [ServerErrorResponse.retry_info](#servererrorresponseretry_info)
   * [ServerToAgentCommand Message](#servertoagentcommand-message)
+    + [ServerToAgentCommand.command_id](#servertoagentcommandcommand_id)
+    + [Command Status Reporting](#command-status-reporting)
+    + [CommandStatus Message](#commandstatus-message)
+      - [CommandStatus.command_id](#commandstatuscommand_id)
+      - [CommandStatus.type](#commandstatustype)
+      - [CommandStatus.status](#commandstatusstatus)
+      - [CommandStatus.error_message](#commandstatuserror_message)
 - [Operation](#operation)
   * [Status Reporting](#status-reporting)
     + [Agent Status Compression](#agent-status-compression)
@@ -390,6 +399,19 @@ In the rest of the OpAMP specification the term _Agent_ is used to refer to the 
 which implements the client portion of the OpAMP, regardless of whether or not a
 Supervisor is part of that entity.
 
+### Message Sequences
+
+The message sequences described in this specification are logical sequences.
+Multiple logical sequences MAY be in progress at the same time and their
+messages MAY be interleaved. Unless a particular operation explicitly says
+otherwise, a message that is sent as part of one logical sequence is not required
+to be the next message sent after the message that triggered it.
+
+The sequence is normally started by an initiating message triggered by some
+external event. For example after the connection is established the Client sends
+an AgentToServer message. In this case the "connection established" is the
+triggering event and the AgentToServer is the initiating message.
+
 ### WebSocket Transport
 
 One of the supported transports for OpAMP protocol is
@@ -492,11 +514,6 @@ OpAMP over WebSocket is an asynchronous, full-duplex message exchange protocol. 
 sequence of messages exchanged by the OpAMP Client and the Server is defined for each
 particular capability in the corresponding section of this specification.
 
-The sequence is normally started by an initiating message triggered by some
-external event. For example after the connection is established the Client sends
-an AgentToServer message. In this case the "connection established" is the
-triggering event and the AgentToServer is the initiating message.
-
 Both the Client and the Server may begin a sequence by sending an initiating
 message.
 
@@ -567,6 +584,12 @@ when using the WebSocket transport. The only difference is in the timing:
   response is received before a new request can be made. Note that the new request in
   this case can be made immediately after the previous response is received, the Client
   does not need to wait for the polling period between requests.
+
+While an HTTP request is in progress the Client MAY accumulate changes that need
+to be sent to the Server. After the HTTP response is received the Client MAY send
+an accumulated AgentToServer message immediately, even if processing the
+ServerToAgent message received in the response later produces additional data to
+report.
 
 The Client MUST set "Content-Type: application/x-protobuf" request header when
 using plain HTTP transport. When the Server receives an HTTP request with this
@@ -643,6 +666,7 @@ message AgentToServer {
     CustomMessage custom_message = 13; // Status: [Development]
     AvailableComponents available_components = 14; // Status: [Development]
     ConnectionSettingsStatus connection_settings_status = 15; // Status: [Development]
+    CommandStatus command_status = 16; // Status: [Development]
 }
 ```
 
@@ -709,23 +733,23 @@ enum AgentCapabilities {
     // The Agent can report package status.
     // Status: [Beta]
     ReportsPackageStatuses          = 0x00000010;
-    // The Agent can report own trace to the destination specified by
+    // The Agent can report its own traces to the destination specified by
     // the Server via ConnectionSettingsOffers.own_traces field.
     // Status: [Beta]
     ReportsOwnTraces                = 0x00000020;
-    // The Agent can report own metrics to the destination specified by
+    // The Agent can report its own metrics to the destination specified by
     // the Server via ConnectionSettingsOffers.own_metrics field.
     // Status: [Beta]
     ReportsOwnMetrics               = 0x00000040;
-    // The Agent can report own logs to the destination specified by
+    // The Agent can report its own logs to the destination specified by
     // the Server via ConnectionSettingsOffers.own_logs field.
     // Status: [Beta]
     ReportsOwnLogs                  = 0x00000080;
-    // The can accept connections settings for OpAMP via
+    // The Agent can accept connection settings for OpAMP via
     // ConnectionSettingsOffers.opamp field.
     // Status: [Beta]
     AcceptsOpAMPConnectionSettings  = 0x00000100;
-    // The can accept connections settings for other destinations via
+    // The Agent can accept connection settings for other destinations via
     // ConnectionSettingsOffers.other_connections field.
     // Status: [Beta]
     AcceptsOtherConnectionSettings  = 0x00000200;
@@ -743,18 +767,22 @@ enum AgentCapabilities {
     // know the configured interval and should not make assumptions about it.
     // Status: [Development]
     ReportsHeartbeat                = 0x00002000;
-    // The agent will report AvailableComponents via the AgentToServer.available_components field.
+    // The Agent will report AvailableComponents via the AgentToServer.available_components field.
     // Status: [Development]
     ReportsAvailableComponents      = 0x00004000;
-    // The agent will report ConnectionSettingsOffers status via AgentToServer.connection_settings_status field.
+    // The Agent will report ConnectionSettingsStatus via AgentToServer.connection_settings_status field.
     // Status: [Development]
     ReportsConnectionSettingsStatus = 0x00008000;
+    // The agent will report the status of commands received in ServerToAgent.command
+    // via AgentToServer.command_status field.
+    // Status: [Development]
+    ReportsCommandStatus            = 0x00010000;
     // The Agent requires the payload trust verification handshake on connection
     // and signature verification on every subsequent ServerToAgent message.
     // If the Server does not offer this capability, the Agent MUST terminate
     // the connection. See the [Message Attestation](#message-attestation) section.
     // Status: [Development]
-    RequiresPayloadTrustVerification = 0x00010000;
+    RequiresPayloadTrustVerification = 0x00020000;
     // The Agent supports Trust On First Use (TOFU) enrollment for the payload
     // trust anchor. When set alongside RequiresPayloadTrustVerification it
     // signals that the Agent has no pre-configured trust anchor and asks the
@@ -763,7 +791,7 @@ enum AgentCapabilities {
     // already has a persisted or operator-configured trust anchor. See the
     // [Message Attestation](#message-attestation) section.
     // Status: [Development]
-    AcceptsPayloadTrustAnchorTOFU = 0x00020000;
+    AcceptsPayloadTrustAnchorTOFU = 0x00040000;
 
     // Add new capabilities here, continuing with the least significant unused bit.
 }
@@ -867,6 +895,17 @@ message for details. This field SHOULD be unset if this information is unchanged
 since the last AgentToServer message. This field is a part of the
 [Connection Settings Management](#connection-settings-management) workflow.
 
+##### AgentToServer.command_status
+
+Status: [Development]
+
+The status of a command that was previously received from the Server in
+[ServerToAgent.command](#servertoagentcommand). This field SHOULD be set only if
+the ReportsCommandStatus capability is set. See
+[CommandStatus](#commandstatus-message) message for details and
+[Command Status Reporting](#command-status-reporting) for when the Agent reports
+each status.
+
 #### ServerToAgent Message
 
 The body of the WebSocket message or HTTP response body is a binary serialized
@@ -892,6 +931,12 @@ status reports as it processes the portions of ServerToAgent message to indicate
 the progress (see e.g. [Downloading Packages](#downloading-packages)). Multiple status
 reports may be desirable when processing takes a long time, in which case the
 status reports allow the Server to stay informed.
+
+The Server MUST process each valid AgentToServer message according to the fields
+that are present in that message. Unless a particular operation explicitly says
+otherwise, the Server MUST NOT reject or discard an AgentToServer message solely
+because it does not contain data requested or expected by an earlier
+ServerToAgent message. Such data may arrive in a later AgentToServer message.
 
 Note that the Server will reply to each status report with a ServerToAgent
 message (or with an ServerErrorResponse if something goes wrong). These
@@ -1128,17 +1173,103 @@ The message has the following structure:
 // perform a command.
 message ServerToAgentCommand {
     enum CommandType {
-        // The Agent should restart. This request will be ignored if the Agent does not
-        // support restart.
+        // The Agent should restart.
         Restart = 0;
     }
     CommandType type = 1;
+    bytes command_id = 2; // Status: [Development]
 }
 ```
 
 The ServerToAgentCommand message is sent when the Server wants the Agent to restart.
 This message must only contain the command, instance_uid, and capabilities fields. All other fields
 will be ignored.
+
+#### ServerToAgentCommand.command_id
+
+Status: [Development]
+
+An optional identifier of the command, assigned by the Server. The Server SHOULD
+use a value that is unique per Agent, for example a UUID. If the Agent has the
+ReportsCommandStatus capability it MUST copy this value to
+[CommandStatus.command_id](#commandstatuscommand_id) when reporting the status
+of the command.
+
+The Server MUST NOT reuse a command_id for a different command. A command with
+the same command_id as a previously received command is therefore a
+retransmission of that command, for example after the Server did not receive
+its status due to a transmission failure.
+
+An Agent MAY treat a command whose command_id is equal to the command_id of the
+most recently received command as a retransmission. In that case the Agent
+SHOULD NOT execute the command again and SHOULD report the current status of
+the original command. Agents are not required to remember command_id values,
+in particular across process restarts, so a Server that retransmits a command
+cannot rely on it not being executed again.
+
+If command_id is empty, the Agent MUST NOT treat the command as a
+retransmission.
+
+#### Command Status Reporting
+
+Status: [Development]
+
+An Agent that has the ReportsCommandStatus capability MUST report the progress
+of each command it receives via the AgentToServer.command_status field:
+
+1. When the Agent starts executing the command it SHOULD report the
+   EXECUTING status.
+2. When the command finishes the Agent MUST report either COMPLETED or FAILED.
+   For the Restart command COMPLETED means that the Agent is running again
+   after the restart.
+
+If the Agent receives a command whose type it does not support, or for which
+the corresponding capability is not enabled (for example a Restart command
+when the Agent does not have the AcceptsRestartCommand capability), it SHOULD
+report the UNSUPPORTED status instead of executing the command. UNSUPPORTED is
+distinct from FAILED: FAILED means the Agent tried to execute the command and
+did not succeed.
+
+Commands can cause the OpAMP connection to be re-established (for example when
+the Agent process restarts and it is not managed by a Supervisor). In that case
+the Agent SHOULD report the final status after reconnecting.
+
+#### CommandStatus Message
+
+Status: [Development]
+
+```protobuf
+message CommandStatus {
+    bytes command_id = 1;
+    CommandType type = 2;
+    enum CommandStatuses {
+        UNSET = 0;
+        COMPLETED = 1;
+        EXECUTING = 2;
+        FAILED = 3;
+        UNSUPPORTED = 4;
+    }
+    CommandStatuses status = 3;
+    string error_message = 4;
+}
+```
+
+##### CommandStatus.command_id
+
+The [ServerToAgentCommand.command_id](#servertoagentcommandcommand_id) of the
+command this status refers to. Empty if the Server did not set one.
+
+##### CommandStatus.type
+
+The type of the command this status refers to.
+
+##### CommandStatus.status
+
+The current status of the command.
+
+##### CommandStatus.error_message
+
+Optional error message if status==FAILED or status==UNSUPPORTED.
 
 ## Operation
 
@@ -1552,6 +1683,8 @@ message PackageStatus {
         INSTALLING = 2;
         INSTALL_FAILED = 3;
         DOWNLOADING = 4;
+        UNINSTALLING = 5;
+        UNINSTALL_FAILED = 6;
     }
     Status status = 6;
     string error_message = 7;
@@ -1629,6 +1762,17 @@ INSTALL_FAILED: Agent tried to install the package but installation failed.
 server_offered_hash field MUST be set to indicate the version that the Agent
 tried to install. The error_message may also contain more details about the
 failure.
+
+UNINSTALLING: Agent is currently uninstalling the package. The agent_has_version
+and agent_has_hash fields MUST retain their values from before the Agent began
+uninstalling the package. The server_offered_version, server_offered_hash, and
+error_message fields MUST NOT be set.
+
+UNINSTALL_FAILED: Agent tried to uninstall the package but uninstallation failed.
+The agent_has_version and agent_has_hash fields MUST retain their values from
+before the failed uninstall attempt. The server_offered_version and
+server_offered_hash fields MUST NOT be set. The error_message may contain more
+details about the failure.
 
 ##### PackageStatus.error_message
 
@@ -2798,7 +2942,9 @@ download the particular package:
   check the package file as described in Step 3.
 
 Finally, if the Agent has any packages that are not offered by the Server the
-packages SHOULD be deleted by the Agent.
+packages SHOULD be deleted by the Agent. See
+[Package Status Reporting](#package-status-reporting) for how to report the status
+of an uninstall.
 
 ##### Step 3
 
@@ -2827,13 +2973,14 @@ that is specific to the Agent).
 
 #### Package Status Reporting
 
-During the downloading and installation process the Agent MAY periodically
-report the status of the process. To do this the OpAMP Client SHOULD send an
-[AgentToServer](#agenttoserver-message) message and set the
+During the download, installation, or uninstallation of packages the Agent MAY
+periodically report the status of the process. To do this the OpAMP Client SHOULD
+send an [AgentToServer](#agenttoserver-message) message and set the
 [package_statuses](#agenttoserverpackage_statuses) field accordingly.
 
-Once the downloading and installation of all packages is done (succeeded or
-failed) the Client SHOULD report the status of all packages to the Server.
+Once the download, installation, or uninstallation of all packages is done
+(succeeded or failed) the Client SHOULD report the status of all packages to the
+Server.
 
 Here is the typical sequence diagram for the package downloading and status
 reporting process:
@@ -2868,8 +3015,15 @@ reporting process:
        │                 │                                  │
 ```
 
-The Client MUST always include all packages the Agent has or is processing (downloading or
-installing) in PackageStatuses message.
+The Client MUST always include all packages the Agent has or is processing
+(downloading, installing, or uninstalling) in the PackageStatuses message. If an
+uninstall fails, the Client MUST continue to include the package and report
+`UNINSTALL_FAILED` until another uninstall attempt begins or the Server offers
+the package again.
+
+Once a package is successfully uninstalled, the Client MUST omit the package
+from the `packages` map and include the `package_statuses` field in the next
+status report, even if the map is empty.
 
 Note that the Client MAY also report the status of packages the Agent has installed
 locally, not only the packages it was offered and downloaded from the Server.
@@ -3547,6 +3701,7 @@ Note that the Client is not required to keep a growing queue of messages that it
 wants to send to the Server if the connection is unavailable. The Client
 typically only needs to keep one up-to-date message of each kind that it wants
 to send to the Server and send it as soon as the connection is available.
+Such messages MAY contain data accumulated from multiple logical sequences.
 
 For example, the Client should keep track of the Agent's status and compose a
 AgentToServer message that is ready to be sent at the first opportunity. If the
