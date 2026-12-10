@@ -1056,6 +1056,22 @@ enum PackageStatusEnum {
     // Agent is installing. The error_message field MUST NOT be set.
     // Status: [Development]
     PackageStatusEnum_Downloading = 4;
+
+    // Agent is currently uninstalling the package.
+    // The agent_has_version and agent_has_hash fields MUST retain their values
+    // from before the Agent began uninstalling the package.
+    // The server_offered_version, server_offered_hash, and error_message fields
+    // MUST NOT be set.
+    // Status: [Development]
+    PackageStatusEnum_Uninstalling = 5;
+
+    // Agent tried to uninstall the package but uninstallation failed.
+    // The agent_has_version and agent_has_hash fields MUST retain their values
+    // from before the failed uninstall attempt. The server_offered_version and
+    // server_offered_hash fields MUST NOT be set. The error_message may contain
+    // more details about the failure.
+    // Status: [Development]
+    PackageStatusEnum_UninstallFailed = 6;
 }
 
 // Properties related to identification of the Agent, which can be overridden

@@ -1636,6 +1636,8 @@ message PackageStatus {
         INSTALLING = 2;
         INSTALL_FAILED = 3;
         DOWNLOADING = 4;
+        UNINSTALLING = 5;
+        UNINSTALL_FAILED = 6;
     }
     Status status = 6;
     string error_message = 7;
@@ -1713,6 +1715,17 @@ INSTALL_FAILED: Agent tried to install the package but installation failed.
 server_offered_hash field MUST be set to indicate the version that the Agent
 tried to install. The error_message may also contain more details about the
 failure.
+
+UNINSTALLING: Agent is currently uninstalling the package. The agent_has_version
+and agent_has_hash fields MUST retain their values from before the Agent began
+uninstalling the package. The server_offered_version, server_offered_hash, and
+error_message fields MUST NOT be set.
+
+UNINSTALL_FAILED: Agent tried to uninstall the package but uninstallation failed.
+The agent_has_version and agent_has_hash fields MUST retain their values from
+before the failed uninstall attempt. The server_offered_version and
+server_offered_hash fields MUST NOT be set. The error_message may contain more
+details about the failure.
 
 ##### PackageStatus.error_message
 
@@ -2882,7 +2895,9 @@ download the particular package:
   check the package file as described in Step 3.
 
 Finally, if the Agent has any packages that are not offered by the Server the
-packages SHOULD be deleted by the Agent.
+packages SHOULD be deleted by the Agent. See
+[Package Status Reporting](#package-status-reporting) for how to report the status
+of an uninstall.
 
 ##### Step 3
 
@@ -2911,13 +2926,14 @@ that is specific to the Agent).
 
 #### Package Status Reporting
 
-During the downloading and installation process the Agent MAY periodically
-report the status of the process. To do this the OpAMP Client SHOULD send an
-[AgentToServer](#agenttoserver-message) message and set the
+During the download, installation, or uninstallation of packages the Agent MAY
+periodically report the status of the process. To do this the OpAMP Client SHOULD
+send an [AgentToServer](#agenttoserver-message) message and set the
 [package_statuses](#agenttoserverpackage_statuses) field accordingly.
 
-Once the downloading and installation of all packages is done (succeeded or
-failed) the Client SHOULD report the status of all packages to the Server.
+Once the download, installation, or uninstallation of all packages is done
+(succeeded or failed) the Client SHOULD report the status of all packages to the
+Server.
 
 Here is the typical sequence diagram for the package downloading and status
 reporting process:
@@ -2952,8 +2968,15 @@ reporting process:
        │                 │                                  │
 ```
 
-The Client MUST always include all packages the Agent has or is processing (downloading or
-installing) in PackageStatuses message.
+The Client MUST always include all packages the Agent has or is processing
+(downloading, installing, or uninstalling) in the PackageStatuses message. If an
+uninstall fails, the Client MUST continue to include the package and report
+`UNINSTALL_FAILED` until another uninstall attempt begins or the Server offers
+the package again.
+
+Once a package is successfully uninstalled, the Client MUST omit the package
+from the `packages` map and include the `package_statuses` field in the next
+status report, even if the map is empty.
 
 Note that the Client MAY also report the status of packages the Agent has installed
 locally, not only the packages it was offered and downloaded from the Server.
