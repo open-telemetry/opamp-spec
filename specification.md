@@ -45,6 +45,7 @@ Status: [Beta]
       - [AgentToServer.custom_message](#agenttoservercustom_message)
       - [AgentToServer.available_components](#agenttoserveravailable_components)
       - [AgentToServer.connection_settings_status](#agenttoserverconnection_settings_status)
+      - [AgentToServer.command_status](#agenttoservercommand_status)
     + [ServerToAgent Message](#servertoagent-message)
       - [ServerToAgent.instance_uid](#servertoagentinstance_uid)
       - [ServerToAgent.error_response](#servertoagenterror_response)
@@ -62,6 +63,13 @@ Status: [Beta]
       - [ServerErrorResponse.error_message](#servererrorresponseerror_message)
       - [ServerErrorResponse.retry_info](#servererrorresponseretry_info)
   * [ServerToAgentCommand Message](#servertoagentcommand-message)
+    + [ServerToAgentCommand.command_id](#servertoagentcommandcommand_id)
+    + [Command Status Reporting](#command-status-reporting)
+    + [CommandStatus Message](#commandstatus-message)
+      - [CommandStatus.command_id](#commandstatuscommand_id)
+      - [CommandStatus.type](#commandstatustype)
+      - [CommandStatus.status](#commandstatusstatus)
+      - [CommandStatus.error_message](#commandstatuserror_message)
 - [Operation](#operation)
   * [Status Reporting](#status-reporting)
     + [Agent Status Compression](#agent-status-compression)
@@ -631,6 +639,7 @@ message AgentToServer {
     CustomMessage custom_message = 13; // Status: [Development]
     AvailableComponents available_components = 14; // Status: [Development]
     ConnectionSettingsStatus connection_settings_status = 15; // Status: [Development]
+    CommandStatus command_status = 16; // Status: [Development]
 }
 ```
 
@@ -737,6 +746,10 @@ enum AgentCapabilities {
     // The agent will report ConnectionSettingsOffers status via AgentToServer.connection_settings_status field.
     // Status: [Development]
     ReportsConnectionSettingsStatus = 0x00008000;
+    // The agent will report the status of commands received in ServerToAgent.command
+    // via AgentToServer.command_status field.
+    // Status: [Development]
+    ReportsCommandStatus            = 0x00010000;
 
     // Add new capabilities here, continuing with the least significant unused bit.
 }
@@ -839,6 +852,17 @@ Server. See [ConnectionSettingsStatus](#connectionsettingsstatus-message)
 message for details. This field SHOULD be unset if this information is unchanged
 since the last AgentToServer message. This field is a part of the
 [Connection Settings Management](#connection-settings-management) workflow.
+
+##### AgentToServer.command_status
+
+Status: [Development]
+
+The status of a command that was previously received from the Server in
+[ServerToAgent.command](#servertoagentcommand). This field SHOULD be set only if
+the ReportsCommandStatus capability is set. See
+[CommandStatus](#commandstatus-message) message for details and
+[Command Status Reporting](#command-status-reporting) for when the Agent reports
+each status.
 
 #### ServerToAgent Message
 
@@ -1102,17 +1126,103 @@ The message has the following structure:
 // perform a command.
 message ServerToAgentCommand {
     enum CommandType {
-        // The Agent should restart. This request will be ignored if the Agent does not
-        // support restart.
+        // The Agent should restart.
         Restart = 0;
     }
     CommandType type = 1;
+    bytes command_id = 2; // Status: [Development]
 }
 ```
 
 The ServerToAgentCommand message is sent when the Server wants the Agent to restart.
 This message must only contain the command, instance_uid, and capabilities fields. All other fields
 will be ignored.
+
+#### ServerToAgentCommand.command_id
+
+Status: [Development]
+
+An optional identifier of the command, assigned by the Server. The Server SHOULD
+use a value that is unique per Agent, for example a UUID. If the Agent has the
+ReportsCommandStatus capability it MUST copy this value to
+[CommandStatus.command_id](#commandstatuscommand_id) when reporting the status
+of the command.
+
+The Server MUST NOT reuse a command_id for a different command. A command with
+the same command_id as a previously received command is therefore a
+retransmission of that command, for example after the Server did not receive
+its status due to a transmission failure.
+
+An Agent MAY treat a command whose command_id is equal to the command_id of the
+most recently received command as a retransmission. In that case the Agent
+SHOULD NOT execute the command again and SHOULD report the current status of
+the original command. Agents are not required to remember command_id values,
+in particular across process restarts, so a Server that retransmits a command
+cannot rely on it not being executed again.
+
+If command_id is empty, the Agent MUST NOT treat the command as a
+retransmission.
+
+#### Command Status Reporting
+
+Status: [Development]
+
+An Agent that has the ReportsCommandStatus capability MUST report the progress
+of each command it receives via the AgentToServer.command_status field:
+
+1. When the Agent starts executing the command it SHOULD report the
+   EXECUTING status.
+2. When the command finishes the Agent MUST report either COMPLETED or FAILED.
+   For the Restart command COMPLETED means that the Agent is running again
+   after the restart.
+
+If the Agent receives a command whose type it does not support, or for which
+the corresponding capability is not enabled (for example a Restart command
+when the Agent does not have the AcceptsRestartCommand capability), it SHOULD
+report the UNSUPPORTED status instead of executing the command. UNSUPPORTED is
+distinct from FAILED: FAILED means the Agent tried to execute the command and
+did not succeed.
+
+Commands can cause the OpAMP connection to be re-established (for example when
+the Agent process restarts and it is not managed by a Supervisor). In that case
+the Agent SHOULD report the final status after reconnecting.
+
+#### CommandStatus Message
+
+Status: [Development]
+
+```protobuf
+message CommandStatus {
+    bytes command_id = 1;
+    CommandType type = 2;
+    enum CommandStatuses {
+        UNSET = 0;
+        COMPLETED = 1;
+        EXECUTING = 2;
+        FAILED = 3;
+        UNSUPPORTED = 4;
+    }
+    CommandStatuses status = 3;
+    string error_message = 4;
+}
+```
+
+##### CommandStatus.command_id
+
+The [ServerToAgentCommand.command_id](#servertoagentcommandcommand_id) of the
+command this status refers to. Empty if the Server did not set one.
+
+##### CommandStatus.type
+
+The type of the command this status refers to.
+
+##### CommandStatus.status
+
+The current status of the command.
+
+##### CommandStatus.error_message
+
+Optional error message if status==FAILED or status==UNSUPPORTED.
 
 ## Operation
 
